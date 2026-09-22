@@ -3,6 +3,7 @@ import { Server } from "socket.io"
 
 let connections = {}
 let messages = {}
+let transcripts = {}
 let timeOnline = {}
 
 export const connectToSocket = (server) => {
@@ -44,6 +45,13 @@ export const connectToSocket = (server) => {
                 }
             }
 
+            if (transcripts[path] !== undefined) {
+                for (let a = 0; a < transcripts[path].length; ++a) {
+                    io.to(socket.id).emit("speech-transcript", transcripts[path][a]['data'],
+                        transcripts[path][a]['sender'], transcripts[path][a]['socket-id-sender'])
+                }
+            }
+
         })
 
         socket.on("signal", (toId, message) => {
@@ -74,6 +82,36 @@ export const connectToSocket = (server) => {
 
                 connections[matchingRoom].forEach((elem) => {
                     io.to(elem).emit("chat-message", data, sender, socket.id)
+                })
+            }
+
+        })
+
+        // Spoken words, converted to text in each participant's own browser
+        // via the Web Speech API, broadcast to the room so a full verbal
+        // transcript can be built and summarized later.
+        socket.on("speech-transcript", (data, sender) => {
+
+            const [matchingRoom, found] = Object.entries(connections)
+                .reduce(([room, isFound], [roomKey, roomValue]) => {
+
+                    if (!isFound && roomValue.includes(socket.id)) {
+                        return [roomKey, true];
+                    }
+
+                    return [room, isFound];
+
+                }, ['', false]);
+
+            if (found === true) {
+                if (transcripts[matchingRoom] === undefined) {
+                    transcripts[matchingRoom] = []
+                }
+
+                transcripts[matchingRoom].push({ 'sender': sender, "data": data, "socket-id-sender": socket.id })
+
+                connections[matchingRoom].forEach((elem) => {
+                    io.to(elem).emit("speech-transcript", data, sender, socket.id)
                 })
             }
 
@@ -117,4 +155,3 @@ export const connectToSocket = (server) => {
 
     return io;
 }
-

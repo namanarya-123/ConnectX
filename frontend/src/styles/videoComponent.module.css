@@ -59,3 +59,59 @@
     position: absolute;
     bottom: 0;
 }
+
+.aiRoom {
+    position: absolute;
+    height: 90vh;
+    left: 0;
+    background: white;
+    border-radius: 10px;
+    width: 30vw;
+    padding-inline: 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+.aiHeaderRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.aiMessagesDisplay {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 10px;
+}
+
+.aiBubbleUser {
+    background: #e8eaf6;
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    align-self: flex-end;
+}
+
+.aiBubbleAnswer {
+    background: #f1f8e9;
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+    white-space: pre-wrap;
+}
+
+.aiInputRow {
+    display: flex;
+    gap: 8px;
+    padding-block: 10px;
+}
+
+.summaryBox {
+    background: #fffde7;
+    border: 1px solid #fbc02d;
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 14px;
+    white-space: pre-wrap;
+}

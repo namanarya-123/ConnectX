@@ -11,6 +11,8 @@ import MicOffIcon from '@mui/icons-material/MicOff'
 import ScreenShareIcon from '@mui/icons-material/ScreenShare';
 import StopScreenShareIcon from '@mui/icons-material/StopScreenShare'
 import ChatIcon from '@mui/icons-material/Chat'
+import SmartToyIcon from '@mui/icons-material/SmartToy'
+import CircularProgress from '@mui/material/CircularProgress'
 import server from '../environment';
 
 const server_url = server;
@@ -75,6 +77,17 @@ export default function VideoMeetComponent() {
     let [askForUsername, setAskForUsername] = useState(true);
 
     let [username, setUsername] = useState("");
+    let [showAiPanel, setShowAiPanel] = useState(false);
+    let [aiMessages, setAiMessages] = useState([]); // [{ role: "user" | "assistant", text }]
+    let [aiInput, setAiInput] = useState("");
+    let [aiLoading, setAiLoading] = useState(false);
+    let [aiError, setAiError] = useState("");
+    let [summaryText, setSummaryText] = useState("");
+    let [summaryLoading, setSummaryLoading] = useState(false);
+    let [transcriptMessages, setTranscriptMessages] = useState([]); // spoken words: [{ sender, data }]
+    let [transcriptSupported, setTranscriptSupported] = useState(true);
+    let recognitionRef = useRef(null);
+    let stopRecognitionRef = useRef(false); // set true on end-call so it doesn't auto-restart
 
     const videoRef = useRef([])
 
@@ -311,6 +324,7 @@ export default function VideoMeetComponent() {
             socketIdRef.current = socketRef.current.id
 
             socketRef.current.on('chat-message', addMessage)
+            socketRef.current.on('speech-transcript', addTranscript)
 
             socketRef.current.on('user-left', (id) => {
                 setVideos((videos) => videos.filter((video) => video.socketId !== id))
@@ -439,6 +453,7 @@ export default function VideoMeetComponent() {
             let tracks = localVideoref.current.srcObject.getTracks()
             tracks.forEach(track => track.stop())
         } catch (e) { }
+        stopSpeechRecognition();
         window.location.href = "/"
     }
 
@@ -463,6 +478,70 @@ export default function VideoMeetComponent() {
         }
     };
 
+    const addTranscript = (data, sender) => {
+        setTranscriptMessages((prev) => [...prev, { sender, data }]);
+    };
+
+    // Continuously converts this participant's own mic audio to text using
+    // the browser's built-in Web Speech API (free, no external service),
+    // and broadcasts each finished sentence to the room over the socket so
+    // everyone's spoken words can later be summarized together.
+    let startSpeechRecognition = () => {
+        const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        if (!SpeechRecognitionApi) {
+            setTranscriptSupported(false);
+            return;
+        }
+
+        stopRecognitionRef.current = false;
+
+        const recognition = new SpeechRecognitionApi();
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.lang = 'en-US';
+
+        recognition.onresult = (event) => {
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                if (event.results[i].isFinal) {
+                    const spokenText = event.results[i][0].transcript.trim();
+                    if (spokenText && socketRef.current) {
+                        socketRef.current.emit('speech-transcript', spokenText, username);
+                    }
+                }
+            }
+        };
+
+        recognition.onerror = (event) => {
+            console.log("Speech recognition error:", event.error);
+        };
+
+        // Chrome auto-stops recognition after a period of silence; restart
+        // it so transcription stays on for the whole call.
+        recognition.onend = () => {
+            if (!stopRecognitionRef.current) {
+                try {
+                    recognition.start();
+                } catch (e) { }
+            }
+        };
+
+        recognitionRef.current = recognition;
+
+        try {
+            recognition.start();
+        } catch (e) {
+            console.log(e);
+        }
+    };
+
+    let stopSpeechRecognition = () => {
+        stopRecognitionRef.current = true;
+        try {
+            recognitionRef.current && recognitionRef.current.stop();
+        } catch (e) { }
+    };
+
 
 
     let sendMessage = () => {
@@ -473,10 +552,92 @@ export default function VideoMeetComponent() {
         // this.setState({ message: "", sender: username })
     }
 
-    
+
     let connect = () => {
         setAskForUsername(false);
         getMedia();
+        startSpeechRecognition();
+    }
+
+    let toggleAiPanel = () => {
+        setShowAiPanel((prev) => !prev);
+        setAiError("");
+    }
+
+    // Ask the AI assistant a question live, during the meeting.
+    let askAi = async () => {
+        const question = aiInput.trim();
+        if (!question || aiLoading) return;
+
+        setAiInput("");
+        setAiError("");
+        setAiLoading(true);
+
+        const historyForRequest = aiMessages.map((m) => ({ role: m.role, text: m.text }));
+        setAiMessages((prev) => [...prev, { role: "user", text: question }]);
+
+        try {
+            const response = await fetch(`${server_url}/api/v1/ai/ask`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question, history: historyForRequest }),
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Failed to get an answer");
+            }
+
+            setAiMessages((prev) => [...prev, { role: "assistant", text: data.answer }]);
+        } catch (e) {
+            console.log(e);
+            setAiError(e.message || "Something went wrong asking the AI assistant");
+        } finally {
+            setAiLoading(false);
+        }
+    }
+
+    let handleAiInputKeyDown = (e) => {
+        if (e.key === "Enter") {
+            askAi();
+        }
+    }
+
+    // Summarize what was actually said in the meeting (spoken words, turned
+    // into text by everyone's browser via startSpeechRecognition), into a
+    // summary, key points, and action items.
+    let summarizeMeeting = async () => {
+        if (summaryLoading) return;
+
+        if (transcriptMessages.length === 0) {
+            setAiError("Nothing has been said yet to summarize");
+            return;
+        }
+
+        setAiError("");
+        setSummaryLoading(true);
+
+        try {
+            const response = await fetch(`${server_url}/api/v1/ai/summarize`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ messages: transcriptMessages }),
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Failed to generate summary");
+            }
+
+            setSummaryText(data.summary);
+        } catch (e) {
+            console.log(e);
+            setAiError(e.message || "Something went wrong generating the summary");
+        } finally {
+            setSummaryLoading(false);
+        }
     }
 
 
@@ -532,6 +693,75 @@ export default function VideoMeetComponent() {
                         </div>
                     </div> : <></>}
 
+                    {showAiPanel ? <div className={styles.aiRoom}>
+
+                        <div className={styles.aiHeaderRow}>
+                            <h1>AI Assistant</h1>
+                            <Button
+                                variant="outlined"
+                                size="small"
+                                onClick={summarizeMeeting}
+                                disabled={summaryLoading}
+                            >
+                                {summaryLoading ? <CircularProgress size={18} /> : "Summarize meeting"}
+                            </Button>
+                        </div>
+
+                        {transcriptSupported ? (
+                            <p style={{ fontSize: "0.8rem", color: "gray" }}>🎙️ Listening — {transcriptMessages.length} line(s) captured</p>
+                        ) : (
+                            <p style={{ fontSize: "0.8rem", color: "red" }}>Live speech-to-text isn't supported in this browser. Try Chrome or Edge.</p>
+                        )}
+
+                        <div className={styles.aiMessagesDisplay}>
+
+                            {summaryText ? (
+                                <div className={styles.summaryBox}>
+                                    <p style={{ fontWeight: "bold", marginTop: 0 }}>Meeting Summary</p>
+                                    <p style={{ margin: 0 }}>{summaryText}</p>
+                                </div>
+                            ) : <></>}
+
+                            {aiError ? <p style={{ color: "red" }}>{aiError}</p> : <></>}
+
+                            {aiMessages.length === 0 && !summaryText ? (
+                                <p>Ask a question about the meeting, or anything else, and the AI will answer here without interrupting the call.</p>
+                            ) : <></>}
+
+                            {aiMessages.map((item, index) => (
+                                item.role === "user" ? (
+                                    <div className={styles.aiBubbleUser} key={index}>
+                                        <p style={{ fontWeight: "bold", margin: 0 }}>You asked</p>
+                                        <p style={{ margin: 0 }}>{item.text}</p>
+                                    </div>
+                                ) : (
+                                    <div className={styles.aiBubbleAnswer} key={index}>
+                                        <p style={{ fontWeight: "bold", margin: 0 }}>AI</p>
+                                        <p style={{ margin: 0 }}>{item.text}</p>
+                                    </div>
+                                )
+                            ))}
+
+                            {aiLoading ? <CircularProgress size={20} /> : <></>}
+
+                        </div>
+
+                        <div className={styles.aiInputRow}>
+                            <TextField
+                                fullWidth
+                                value={aiInput}
+                                onChange={(e) => setAiInput(e.target.value)}
+                                onKeyDown={handleAiInputKeyDown}
+                                id="ai-question-input"
+                                label="Ask the AI a question"
+                                variant="outlined"
+                                size="small"
+                            />
+                            <Button variant='contained' onClick={askAi} disabled={aiLoading}>Ask</Button>
+                        </div>
+
+                    </div> : <></>}
+
 
                     <div className={styles.buttonContainers}>
                         <IconButton onClick={handleVideo} style={{ color: "white" }}>
@@ -553,6 +783,10 @@ export default function VideoMeetComponent() {
                             <IconButton onClick={() => setModal(!showModal)} style={{ color: "white" }}>
                                 <ChatIcon />                        </IconButton>
                         </Badge>
+
+                        <IconButton onClick={toggleAiPanel} style={{ color: "white" }}>
+                            <SmartToyIcon />
+                        </IconButton>
 
                     </div>
 
