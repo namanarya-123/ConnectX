@@ -64,7 +64,7 @@ export default function VideoMeetComponent() {
 
     let [screen, setScreen] = useState();
 
-    let [showModal, setModal] = useState(true);
+    let [activeTab, setActiveTab] = useState(null); // null | 'chat' | 'ai'
 
     let [screenAvailable, setScreenAvailable] = useState();
 
@@ -77,7 +77,6 @@ export default function VideoMeetComponent() {
     let [askForUsername, setAskForUsername] = useState(true);
 
     let [username, setUsername] = useState("");
-    let [showAiPanel, setShowAiPanel] = useState(false);
     let [aiMessages, setAiMessages] = useState([]); // [{ role: "user" | "assistant", text }]
     let [aiInput, setAiInput] = useState("");
     let [aiLoading, setAiLoading] = useState(false);
@@ -457,12 +456,13 @@ export default function VideoMeetComponent() {
         window.location.href = "/"
     }
 
-    let openChat = () => {
-        setModal(true);
+    let openChatTab = () => {
+        setActiveTab((prev) => (prev === 'chat' ? null : 'chat'));
         setNewMessages(0);
     }
-    let closeChat = () => {
-        setModal(false);
+    let openAiTab = () => {
+        setActiveTab((prev) => (prev === 'ai' ? null : 'ai'));
+        setAiError("");
     }
     let handleMessage = (e) => {
         setMessage(e.target.value);
@@ -557,11 +557,6 @@ export default function VideoMeetComponent() {
         setAskForUsername(false);
         getMedia();
         startSpeechRecognition();
-    }
-
-    let toggleAiPanel = () => {
-        setShowAiPanel((prev) => !prev);
-        setAiError("");
     }
 
     // Ask the AI assistant a question live, during the meeting.
@@ -663,101 +658,118 @@ export default function VideoMeetComponent() {
 
                 <div className={styles.meetVideoContainer}>
 
-                    {showModal ? <div className={styles.chatRoom}>
+                {activeTab !== null ? <div className={styles.sidePanel}>
 
-                        <div className={styles.chatContainer}>
-                            <h1>Chat</h1>
-
-                            <div className={styles.chattingDisplay}>
-
-                                {messages.length !== 0 ? messages.map((item, index) => {
-
-                                    console.log(messages)
-                                    return (
-                                        <div style={{ marginBottom: "20px" }} key={index}>
-                                            <p style={{ fontWeight: "bold" }}>{item.sender}</p>
-                                            <p>{item.data}</p>
-                                        </div>
-                                    )
-                                }) : <p>No Messages Yet</p>}
-
-
-                            </div>
-
-                            <div className={styles.chattingArea}>
-                                <TextField value={message} onChange={(e) => setMessage(e.target.value)} id="outlined-basic" label="Enter Your chat" variant="outlined" />
-                                <Button variant='contained' onClick={sendMessage}>Send</Button>
-                            </div>
-
-
-                        </div>
-                    </div> : <></>}
-
-                    {showAiPanel ? <div className={styles.aiRoom}>
-
-                        <div className={styles.aiHeaderRow}>
-                            <h1>AI Assistant</h1>
-                            <Button
-                                variant="outlined"
-                                size="small"
-                                onClick={summarizeMeeting}
-                                disabled={summaryLoading}
+                        <div className={styles.tabRow}>
+                            <button
+                                className={`${styles.tabButton} ${activeTab === 'ai' ? styles.tabButtonActive : ''}`}
+                                onClick={() => setActiveTab('ai')}
                             >
-                                {summaryLoading ? <CircularProgress size={18} /> : "Summarize meeting"}
-                            </Button>
+                                AI Assistant
+                            </button>
+                            <button
+                                className={`${styles.tabButton} ${activeTab === 'chat' ? styles.tabButtonActive : ''}`}
+                                onClick={() => { setActiveTab('chat'); setNewMessages(0); }}
+                            >
+                                Chat
+                                {newMessages > 0 ? <span className={styles.tabBadge}>{newMessages}</span> : null}
+                            </button>
                         </div>
 
-                        {transcriptSupported ? (
-                            <p style={{ fontSize: "0.8rem", color: "gray" }}>🎙️ Listening — {transcriptMessages.length} line(s) captured</p>
-                        ) : (
-                            <p style={{ fontSize: "0.8rem", color: "red" }}>Live speech-to-text isn't supported in this browser. Try Chrome or Edge.</p>
-                        )}
+                        <div className={styles.tabPanelBody}>
 
-                        <div className={styles.aiMessagesDisplay}>
+                            {activeTab === 'chat' ? (
+                                <div className={styles.chatContainer}>
 
-                            {summaryText ? (
-                                <div className={styles.summaryBox}>
-                                    <p style={{ fontWeight: "bold", marginTop: 0 }}>Meeting Summary</p>
-                                    <p style={{ margin: 0 }}>{summaryText}</p>
+                                    <div className={styles.chattingDisplay}>
+
+                                        {messages.length !== 0 ? messages.map((item, index) => {
+                                            return (
+                                                <div style={{ marginBottom: "20px" }} key={index}>
+                                                    <p style={{ fontWeight: "bold" }}>{item.sender}</p>
+                                                    <p>{item.data}</p>
+                                                </div>
+                                            )
+                                        }) : <p>No Messages Yet</p>}
+
+                                    </div>
+
+                                    <div className={styles.chattingArea}>
+                                        <TextField fullWidth value={message} onChange={(e) => setMessage(e.target.value)} id="outlined-basic" label="Enter Your chat" variant="outlined" size="small" />
+                                        <Button variant='contained' onClick={sendMessage}>Send</Button>
+                                    </div>
+
                                 </div>
-                            ) : <></>}
+                            ) : null}
 
-                            {aiError ? <p style={{ color: "red" }}>{aiError}</p> : <></>}
-
-                            {aiMessages.length === 0 && !summaryText ? (
-                                <p>Ask a question about the meeting, or anything else, and the AI will answer here without interrupting the call.</p>
-                            ) : <></>}
-
-                            {aiMessages.map((item, index) => (
-                                item.role === "user" ? (
-                                    <div className={styles.aiBubbleUser} key={index}>
-                                        <p style={{ fontWeight: "bold", margin: 0 }}>You asked</p>
-                                        <p style={{ margin: 0 }}>{item.text}</p>
+                            {activeTab === 'ai' ? (
+                                <>
+                                    <div className={styles.aiHeaderRow}>
+                                        <Button
+                                            variant="outlined"
+                                            size="small"
+                                            onClick={summarizeMeeting}
+                                            disabled={summaryLoading}
+                                        >
+                                            {summaryLoading ? <CircularProgress size={18} /> : "Summarize meeting"}
+                                        </Button>
                                     </div>
-                                ) : (
-                                    <div className={styles.aiBubbleAnswer} key={index}>
-                                        <p style={{ fontWeight: "bold", margin: 0 }}>AI</p>
-                                        <p style={{ margin: 0 }}>{item.text}</p>
+
+                                    {transcriptSupported ? (
+                                        <p style={{ fontSize: "0.8rem", color: "gray" }}>🎙️ Listening — {transcriptMessages.length} line(s) captured</p>
+                                    ) : (
+                                        <p style={{ fontSize: "0.8rem", color: "red" }}>Live speech-to-text isn't supported in this browser. Try Chrome or Edge.</p>
+                                    )}
+
+                                    <div className={styles.aiMessagesDisplay}>
+
+                                        {summaryText ? (
+                                            <div className={styles.summaryBox}>
+                                                <p style={{ fontWeight: "bold", marginTop: 0 }}>Meeting Summary</p>
+                                                <p style={{ margin: 0 }}>{summaryText}</p>
+                                            </div>
+                                        ) : <></>}
+
+                                        {aiError ? <p style={{ color: "red" }}>{aiError}</p> : <></>}
+
+                                        {aiMessages.length === 0 && !summaryText ? (
+                                            <p>Ask a question about the meeting, or anything else, and the AI will answer here without interrupting the call.</p>
+                                        ) : <></>}
+
+                                        {aiMessages.map((item, index) => (
+                                            item.role === "user" ? (
+                                                <div className={styles.aiBubbleUser} key={index}>
+                                                    <p style={{ fontWeight: "bold", margin: 0 }}>You asked</p>
+                                                    <p style={{ margin: 0 }}>{item.text}</p>
+                                                </div>
+                                            ) : (
+                                                <div className={styles.aiBubbleAnswer} key={index}>
+                                                    <p style={{ fontWeight: "bold", margin: 0 }}>AI</p>
+                                                    <p style={{ margin: 0 }}>{item.text}</p>
+                                                </div>
+                                            )
+                                        ))}
+
+                                        {aiLoading ? <CircularProgress size={20} /> : <></>}
+
                                     </div>
-                                )
-                            ))}
 
-                            {aiLoading ? <CircularProgress size={20} /> : <></>}
+                                    <div className={styles.aiInputRow}>
+                                        <TextField
+                                            fullWidth
+                                            value={aiInput}
+                                            onChange={(e) => setAiInput(e.target.value)}
+                                            onKeyDown={handleAiInputKeyDown}
+                                            id="ai-question-input"
+                                            label="Ask the AI a question"
+                                            variant="outlined"
+                                            size="small"
+                                        />
+                                        <Button variant='contained' onClick={askAi} disabled={aiLoading}>Ask</Button>
+                                    </div>
+                                </>
+                            ) : null}
 
-                        </div>
-
-                        <div className={styles.aiInputRow}>
-                            <TextField
-                                fullWidth
-                                value={aiInput}
-                                onChange={(e) => setAiInput(e.target.value)}
-                                onKeyDown={handleAiInputKeyDown}
-                                id="ai-question-input"
-                                label="Ask the AI a question"
-                                variant="outlined"
-                                size="small"
-                            />
-                            <Button variant='contained' onClick={askAi} disabled={aiLoading}>Ask</Button>
                         </div>
 
                     </div> : <></>}
@@ -780,11 +792,11 @@ export default function VideoMeetComponent() {
                             </IconButton> : <></>}
 
                         <Badge badgeContent={newMessages} max={999} color='orange'>
-                            <IconButton onClick={() => setModal(!showModal)} style={{ color: "white" }}>
+                            <IconButton onClick={openChatTab} style={{ color: "white" }}>
                                 <ChatIcon />                        </IconButton>
                         </Badge>
 
-                        <IconButton onClick={toggleAiPanel} style={{ color: "white" }}>
+                        <IconButton onClick={openAiTab} style={{ color: "white" }}>
                             <SmartToyIcon />
                         </IconButton>
 

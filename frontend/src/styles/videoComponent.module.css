@@ -39,37 +39,79 @@
     border-radius: 10px;
 }
 
-.chatRoom {
+.sidePanel {
     position: absolute;
     height: 90vh;
     right: 0;
+    top: 0;
     background: white;
     border-radius: 10px;
     width: 30vw;
-    padding-inline: 20px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.tabRow {
+    display: flex;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.tabButton {
+    flex: 1;
+    text-align: center;
+    padding: 14px 0;
+    font-size: 15px;
+    font-weight: 500;
+    color: #666;
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+    position: relative;
+}
+
+.tabButtonActive {
+    color: #1a1a1a;
+    border-bottom: 3px solid #3f51b5;
+}
+
+.tabBadge {
+    position: absolute;
+    top: 8px;
+    right: 18%;
+    background: #ff9800;
+    color: white;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 10px;
+}
+
+.tabPanelBody {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 20px;
+    overflow: hidden;
 }
 
 .chatContainer {
     position: relative;
     height: 100%;
-}
-
-
-.chattingArea {
-    position: absolute;
-    bottom: 0;
-}
-
-.aiRoom {
-    position: absolute;
-    height: 90vh;
-    left: 0;
-    background: white;
-    border-radius: 10px;
-    width: 30vw;
-    padding-inline: 20px;
     display: flex;
     flex-direction: column;
+}
+
+
+.chattingDisplay {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.chattingArea {
+    display: flex;
+    gap: 8px;
+    padding-top: 10px;
 }
 
 .aiHeaderRow {
@@ -77,6 +119,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
+    margin-bottom: 8px;
 }
 
 .aiMessagesDisplay {
