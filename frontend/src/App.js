@@ -10,14 +10,9 @@ import History from './pages/history';
 function App() {
   return (
     <div className="App">
-
       <Router>
-
         <AuthProvider>
-
-
           <Routes>
-
             <Route path='/' element={<LandingPage />} />
 
             <Route path='/auth' element={<Authentication />} />

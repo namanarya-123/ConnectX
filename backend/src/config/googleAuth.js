@@ -3,13 +3,17 @@ import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { User } from "../models/user.model.js";
 import crypto from "crypto";
+// random token generate karta hai.
 
 passport.use(
     new GoogleStrategy(
         {
             clientID:     process.env.GOOGLE_CLIENT_ID,
+            // Client ID Google ko identify karta hai ki OAuth request kis application se aa rahi hai. ye batata hai ki req connectx se aa rahi hain
             clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+            // Client Secret ek confidential key hoti hai jo Google tumhare backend ko deta hai.- Ye prove karta hai ki backend authorized application hai.
             callbackURL:  process.env.GOOGLE_CALLBACK_URL,
+            // Callback URL backend ka endpoint hota hai jahan Google successful authentication ke baad user ko redirect karta hai.
         },
         async (accessToken, refreshToken, profile, done) => {
             try {
@@ -19,6 +23,7 @@ passport.use(
                 if (user) {
                     return done(null, user);
                 }
+                // user phele se login hai to naya user register nahi hoga .. return hi jayega
 
                 // Check if email already registered manually
                 const email = profile.emails?.[0]?.value;

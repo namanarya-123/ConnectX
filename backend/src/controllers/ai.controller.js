@@ -1,9 +1,7 @@
 const GEMINI_MODEL = "gemini-3.6-flash";
 const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
-// Small helper to call Gemini's generateContent endpoint.
-// `systemInstruction` is optional; `contents` follows Gemini's
-// { role: "user" | "model", parts: [{ text }] } shape.
+
 async function callGemini({ systemInstruction, contents }) {
     const apiKey = process.env.GEMINI_API_KEY;
 
@@ -28,13 +26,13 @@ async function callGemini({ systemInstruction, contents }) {
         throw Object.assign(new Error("The AI request failed"), { status: 502 });
     }
 
+    // Gemini response JSON format mein return karta hai
     const data = await response.json();
     const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
     return text;
 }
 
-// POST /api/v1/ai/summarize
-// body: { messages: [{ sender: string, data: string }, ...] }
+
 export const summarizeChat = async (req, res) => {
     try {
         const { messages } = req.body;
@@ -46,6 +44,26 @@ export const summarizeChat = async (req, res) => {
         const transcript = messages
             .map((m) => `${m.sender}: ${m.data}`)
             .join("\n");
+            // map() har object ko text mein convert karta hai.
+            // join("\n") sabhi lines ko newline se combine karta hai.
+// {
+//   "messages": [
+//     {
+//       "sender": "Jyoti",
+//       "data": "We are developing a video conferencing application."
+//     },
+//     {
+//       "sender": "Aman",
+//       "data": "We are using React and Node.js."
+//     }
+//   ]
+// }
+
+// Jyoti: We are developing a video conferencing application.
+
+// Aman: We are using React and Node.js.
+
+// Jyoti: We will complete authentication by Friday.
 
         const prompt = `You are summarizing the in-call chat log of a video meeting.
 Given the chat messages below, produce:
@@ -55,6 +73,7 @@ Given the chat messages below, produce:
 
 Chat log:
 ${transcript}
+// actual meeting ki transcipt add ho rahi hai
 
 Respond in plain text with three sections titled exactly "Summary:", "Key Points:", and "Action Items:".`;
 
@@ -69,14 +88,10 @@ Respond in plain text with three sections titled exactly "Summary:", "Key Points
     }
 };
 
-// POST /api/v1/ai/ask
-// body: { question: string, history?: [{ role: "user" | "assistant", text: string }] }
-// Lets anyone in a live meeting ask a question and get an AI answer, without
-// interrupting the meeting chat. `history` is optional prior Q&A turns from
-// this same session, used to keep short follow-up questions coherent.
+
 export const askAssistant = async (req, res) => {
     try {
-        const { question, history } = req.body;
+        const { question, history, transcript } = req.body;
 
         if (!question || typeof question !== "string" || !question.trim()) {
             return res.status(400).json({ message: "A question is required" });
@@ -90,10 +105,43 @@ export const askAssistant = async (req, res) => {
               }))
             : [];
 
+            const meetingTranscript = Array.isArray(transcript)
+    ? transcript
+        .slice(-100)
+        .map((m) => `${m.sender}: ${m.data}`)
+        .join("\n")
+    : "";
+
         const answer = await callGemini({
-            systemInstruction: "You are a helpful AI assistant embedded in a live video meeting. Participants may ask you questions while the call is running. Answer clearly and concisely so it is easy to read on the side of a video call.",
-            contents: [...priorTurns, { role: "user", parts: [{ text: question }] }],
-        });
+    systemInstruction: `
+        You are a helpful AI assistant embedded in a live video meeting.
+
+        You have access to the meeting transcript provided by the user.
+
+        Use the transcript to answer questions about what was
+        discussed during the meeting.
+
+        If the transcript does not contain the requested information,
+        clearly say that the information is not available.
+
+        Answer clearly and concisely.
+    `,
+    contents: [
+        ...priorTurns,
+        {
+            role: "user",
+            parts: [{
+                text: `
+                    Meeting Transcript:
+                    ${meetingTranscript || "No meeting transcript available."}
+
+                    User Question:
+                    ${question}
+                `
+            }]
+        }
+    ],
+});
 
         return res.status(200).json({ answer: answer || "I couldn't come up with an answer." });
     } catch (e) {

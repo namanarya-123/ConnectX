@@ -92,11 +92,7 @@ export default function VideoMeetComponent() {
 
     let [videos, setVideos] = useState([])
 
-    // TODO
-    // if(isChrome() === false) {
 
-
-    // }
 
     useEffect(() => {
         console.log("HELLO")
@@ -252,6 +248,7 @@ export default function VideoMeetComponent() {
             window.localStream.getTracks().forEach(track => track.stop())
         } catch (e) { console.log(e) }
 
+        // Ab window.localStream mein camera stream ki jagah screen-sharing stream aa jaati hai.
         window.localStream = stream
         localVideoref.current.srcObject = stream
 
@@ -323,6 +320,7 @@ export default function VideoMeetComponent() {
             socketIdRef.current = socketRef.current.id
 
             socketRef.current.on('chat-message', addMessage)
+            // Frontend listens for incoming chat messages. Whenever the backend sends a chat-message event, addMessage() executes.
             socketRef.current.on('speech-transcript', addTranscript)
 
             socketRef.current.on('user-left', (id) => {
@@ -469,10 +467,14 @@ export default function VideoMeetComponent() {
     }
 
     const addMessage = (data, sender, socketIdSender) => {
+//setMessages() received message ko React state mein add karta hai.
         setMessages((prevMessages) => [
             ...prevMessages,
             { sender: sender, data: data }
         ]);
+        // It adds the newly received message to React state without removing previous messages.
+
+        // // Agar message kisi doosre user ne bheja hai, toh unread message counter increase hota hai.
         if (socketIdSender !== socketIdRef.current) {
             setNewMessages((prevNewMessages) => prevNewMessages + 1);
         }
@@ -497,7 +499,8 @@ export default function VideoMeetComponent() {
         stopRecognitionRef.current = false;
 
         const recognition = new SpeechRecognitionApi();
-        recognition.continuous = true;
+        recognition.continuous = true; 
+        // allows continuous recognition.
         recognition.interimResults = false;
         recognition.lang = 'en-US';
 
@@ -507,6 +510,8 @@ export default function VideoMeetComponent() {
                     const spokenText = event.results[i][0].transcript.trim();
                     if (spokenText && socketRef.current) {
                         socketRef.current.emit('speech-transcript', spokenText, username);
+                        // jo jo bola gaya wo socket io ko bheja jaa raha hain
+                        // backend receives text not the actual audio
                     }
                 }
             }
@@ -547,7 +552,9 @@ export default function VideoMeetComponent() {
     let sendMessage = () => {
         console.log(socketRef.current);
         socketRef.current.emit('chat-message', message, username)
+        // jaise user send message button mae click kiya to 3 chij bhejo event name, message, name of sender
         setMessage("");
+        // input field empoty kar do
 
         // this.setState({ message: "", sender: username })
     }
@@ -557,6 +564,7 @@ export default function VideoMeetComponent() {
         setAskForUsername(false);
         getMedia();
         startSpeechRecognition();
+        // It starts speech recognition in the participant's browser.
     }
 
     // Ask the AI assistant a question live, during the meeting.
@@ -575,7 +583,7 @@ export default function VideoMeetComponent() {
             const response = await fetch(`${server_url}/api/v1/ai/ask`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ question, history: historyForRequest }),
+                body: JSON.stringify({ question, history: historyForRequest, transcript: transcriptMessages }),
             });
 
             const data = await response.json();
@@ -616,10 +624,13 @@ export default function VideoMeetComponent() {
         try {
             const response = await fetch(`${server_url}/api/v1/ai/summarize`, {
                 method: "POST",
+                
                 headers: { "Content-Type": "application/json" },
+                // Request body mein transcript array send hota hai:
                 body: JSON.stringify({ messages: transcriptMessages }),
             });
 
+            // Ye backend ka JSON response read karta hai.
             const data = await response.json();
 
             if (!response.ok) {
@@ -658,7 +669,7 @@ export default function VideoMeetComponent() {
 
                 <div className={styles.meetVideoContainer}>
 
-                {activeTab !== null ? <div className={styles.sidePanel}>
+                    {activeTab !== null ? <div className={styles.sidePanel}>
 
                         <div className={styles.tabRow}>
                             <button
@@ -780,7 +791,7 @@ export default function VideoMeetComponent() {
                             {(video === true) ? <VideocamIcon /> : <VideocamOffIcon />}
                         </IconButton>
                         <IconButton onClick={handleEndCall} style={{ color: "red" }}>
-                            <CallEndIcon  />
+                            <CallEndIcon />
                         </IconButton>
                         <IconButton onClick={handleAudio} style={{ color: "white" }}>
                             {audio === true ? <MicIcon /> : <MicOffIcon />}

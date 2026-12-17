@@ -5,8 +5,10 @@ import passport from "../config/googleAuth.js";
 const router = express.Router();
 
 // Step 1: Redirect user to Google login page
+// Yahan Passport Google se profile aur email access karne ki permission request karta hai.
 router.get("/auth/google",
     passport.authenticate("google", {
+        // Passport ko batata hai ki Google strategy use karke authentication process start karo.
         scope: ["profile", "email"],
         session: false,
     })
@@ -15,6 +17,7 @@ router.get("/auth/google",
 // Step 2: Google redirects back here after login
 router.get("/auth/google/callback",
     (req, res, next) => {
+        // Yahan passport.authenticate() Google se aayi callback request ko process karta hai.
         passport.authenticate("google", { session: false }, (err, user, info) => {
             console.log("=== GOOGLE CALLBACK DEBUG ===");
             console.log("Error:", err);

@@ -38,6 +38,8 @@ export const connectToSocket = (server) => {
                 io.to(connections[path][a]).emit("user-joined", socket.id, connections[path])
             }
 
+            // do log phele se meeting mae hai aur koi dusra metting mae aa jata hai ki usko sara message ka bhej dega.
+            // messages[path] !== undefined checks whether chat history already exists for that meeting.
             if (messages[path] !== undefined) {
                 for (let a = 0; a < messages[path].length; ++a) {
                     io.to(socket.id).emit("chat-message", messages[path][a]['data'],
@@ -60,18 +62,23 @@ export const connectToSocket = (server) => {
 
         socket.on("chat-message", (data, sender) => {
 
+            // Backend check karta hai ki current socket kis meeting room mein present hai.
             const [matchingRoom, found] = Object.entries(connections)
                 .reduce(([room, isFound], [roomKey, roomValue]) => {
 
 
+                    // jo message aaya to check kar raha hai ki user iss room mae present hai ki nahi, tab hi n second person ko message bhejega
                     if (!isFound && roomValue.includes(socket.id)) {
                         return [roomKey, true];
                     }
+                    // taki ek meeting ka message dusre meeting mae n mile
+
 
                     return [room, isFound];
 
                 }, ['', false]);
 
+                // Message ko corresponding meeting room ke array mein store kiya jaata hai.
             if (found === true) {
                 if (messages[matchingRoom] === undefined) {
                     messages[matchingRoom] = []
@@ -79,7 +86,11 @@ export const connectToSocket = (server) => {
 
                 messages[matchingRoom].push({ 'sender': sender, "data": data, "socket-id-sender": socket.id })
                 console.log("message", matchingRoom, ":", sender, data)
+                // yahan tak bacckend messgae ko store kiya uske baad message ko broadcast karega
 
+                // connections[matchingRoom] se room ke saare socket IDs milte hain.
+                // forEach() har participant par iterate karta hai.
+                // io.to(elem).emit() har participant ko message bhejta hai.
                 connections[matchingRoom].forEach((elem) => {
                     io.to(elem).emit("chat-message", data, sender, socket.id)
                 })
@@ -92,6 +103,7 @@ export const connectToSocket = (server) => {
         // transcript can be built and summarized later.
         socket.on("speech-transcript", (data, sender) => {
 
+            // It identifies which meeting the sender belongs to by checking the socket ID in connections.
             const [matchingRoom, found] = Object.entries(connections)
                 .reduce(([room, isFound], [roomKey, roomValue]) => {
 
@@ -103,6 +115,8 @@ export const connectToSocket = (server) => {
 
                 }, ['', false]);
 
+                
+
             if (found === true) {
                 if (transcripts[matchingRoom] === undefined) {
                     transcripts[matchingRoom] = []
@@ -110,6 +124,7 @@ export const connectToSocket = (server) => {
 
                 transcripts[matchingRoom].push({ 'sender': sender, "data": data, "socket-id-sender": socket.id })
 
+                // Matlab meeting ke sabhi connected participants ko transcript event milta hai.
                 connections[matchingRoom].forEach((elem) => {
                     io.to(elem).emit("speech-transcript", data, sender, socket.id)
                 })
